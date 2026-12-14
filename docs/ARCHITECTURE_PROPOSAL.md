@@ -1,10 +1,11 @@
 # 架构改造方案：让量子部分真正参与自回归
 
-> 2026-11-16 提出，2026-11-17 补第 3 步结果。状态：**方案 + 可运行 L1 原型
-> （`qml_lab/recurrent.py`）+ 短预算 pilot（`experiments/recurrent_pilot.py`）**。
-> 未做长训练、未做效果对比、未改任何既有归档结论。
-> 本文只回答「结构上有无资格」，不回答「量子是否更好」。
-> pilot 结论：P1–P4 结构契约 4/4 通过，但状态的功能有效性尚未证明（§16）。
+> 历史设计提案（2026-11-16 提出）。**当前状态：核心里程碑均已落地并验收**——
+> L1 Bloch 球死通道修复见 [`docs/reports/02_l1_bloch_channel_probe_report.md`](reports/02_l1_bloch_channel_probe_report.md)，
+> L2 幺正 SSM（`qml_lab/quantum_ssm.py`）与 MPS 玻恩机（`qml_lab/born_machine.py`）见
+> [`docs/reports/03_regime3_born_and_unitary_ssm_report.md`](reports/03_regime3_born_and_unitary_ssm_report.md)，
+> 量子自注意力基准见 [`docs/reports/04_quantum_attention_benchmark_report.md`](reports/04_quantum_attention_benchmark_report.md)。
+> 本文件作为架构演进设计背景保留。
 
 ---
 
@@ -105,11 +106,11 @@ logits_t = head(s_t)
 | A3 | 容量匹配：量子 `n_layers` 递增到参数量与经典 RNN cell 相等 | 12 vs 240 那类容量混杂 |
 | A4 | 状态维度 Q ∈ {2,4,6}、上下文长度 T 扫描 | 记忆容量与成本曲线 |
 
-硬约束沿用项目技能 `qml-experiment-guardrails`：单变量、≥5 seed、配对 CI、
-≥10 检验报 Holm、两臂同 lr/wd/步数/seed/切分、报差值前先过装置有效性门槛。
+硬约束遵循本仓 `AGENTS.md` 与 `CONTRIBUTING.md`（统计原语单一事实源 `qml_lab/stats.py`）：单变量、≥5 seed、配对 CI、
+精确置换检验下界与 Holm 校正、两臂同 lr/wd/步数/seed/切分、报差值前先过装置有效性门槛。
 **但顺序是：先证明 P1–P4，再谈任何差值。**
 
-## 7. L2 路线（未实现，需先确认方向）
+## 7. L2 路线（已通过 `qml_lab/quantum_ssm.py` 落地，详见报告 03）
 
 把 `Q` 个 qubit 分成隐寄存器 `H` 与输出寄存器 `O`：
 
@@ -156,15 +157,9 @@ logits_t = head(s_t)
    P1–P4 结构契约 4/4 通过、关反馈后跨步梯度严格归零、成本与内存已测。
    **但延迟回忆上量子两臂仍停在随机基线，状态的功能有效性未证明。**
    详见 `docs/REVIEW.md` §16 与 `docs/recurrent_pilot.json`。
-4. ⬜ **先排除结构性死通道，再解决功能有效性**：`experiments/state_channel_probe.py`
-   的解析诊断显示 L1 的 `RZ` 相位状态 + 纯 `Z` 读出在默认初始化下被压制约
-   163×（见 `docs/state_channel_probe.json`）。先做读出基（`Z` → 含 `X/Y`）
-   / 状态门（`RZ` → `RY`）的**单变量 A/B 重训练**验证这个候选机制；机制
-   明确后再延长训练 / 扫状态维 Q、线路深度、lr，仍用延迟回忆当装置门槛。
-   **通过之后**才做 A2/A3 同构对照（≥5 seed、配对 CI、Holm）。不通过就报
-   「装置无效，不得比较」。
-5. ⬜ 确认 L1 稳定后，评估是否投入 L2（qubit 数、内存、mid-circuit 测量）。
-6. ⬜ shots/噪声、checkpoint → QASM/QIR、真机部署调研。
+4. ✅ **L1 死通道诊断与修复**（见 `docs/reports/02_l1_bloch_channel_probe_report.md` 与 `qml_lab/recurrent.py` 默认 `RZ+Y, init_std=1.0`）。
+5. ✅ **真正 L2 幺正 SSM 落地与 PennyLane 校验**（见 `qml_lab/quantum_ssm.py` 与 `docs/reports/03_regime3_born_and_unitary_ssm_report.md`）。
+6. ⬜ 真机部署（checkpoint → QASM/QIR）与大规模 FTQC 资源估算属于后续独立工作。
 
 第 3 步是单进程短预算（2 seed × 120 步，峰值 333 MB，约 3 分钟），
 不构成长训练。第 4 步起都是长训练，需另行确认预算与内存窗口，不擅自启动。

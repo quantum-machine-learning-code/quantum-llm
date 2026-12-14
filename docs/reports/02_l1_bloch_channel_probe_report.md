@@ -30,22 +30,21 @@
 
 ### 2.1 L1 单步量子线路与 Bloch 球几何证明
 
-考虑 `qml_lab/recurrent.py:make_recurrent_qnode` 的单比特无纠缠极限（$w = 0$，即 `StronglyEntanglingLayers` 退化为恒等算符 $I$）：
-
-1. 输入编码门将 $|0\rangle$ 绕 $Y$ 轴旋转 $x \in (-\pi/2, \pi/2)$：
-   $$R_Y(x)|0\rangle = \cos\!\left(\frac{x}{2}\right)|0\rangle + \sin\!\left(\frac{x}{2}\right)|1\rangle,$$
-   其 Bloch 矢量为 $\vec{r}_1 = (\sin x,\ 0,\ \cos x)$，完全位于 $XZ$ 平面内。
-2. 状态反馈门施加绕 $Z$ 轴相位旋转 $R_Z(s) = \mathrm{diag}(e^{-is/2}, e^{is/2})$：
-   $$|\psi(x, s)\rangle = R_Z(s) R_Y(x)|0\rangle = e^{-is/2}\cos\!\left(\frac{x}{2}\right)|0\rangle + e^{is/2}\sin\!\left(\frac{x}{2}\right)|1\rangle.$$
-3. 计算三个正交 Pauli 基上的精确解析期望与关于状态 $s$ 的一阶偏导数：
-   $$\langle Z \rangle = \cos x \implies \frac{\partial \langle Z \rangle}{\partial s} \equiv 0 \quad (\forall\, x, s),$$
-   $$\langle X \rangle = \sin x \cos s \implies \left.\frac{\partial \langle X \rangle}{\partial s}\right|_{s=0} = -\sin x \sin(0) = 0,$$
-   $$\langle Y \rangle = \sin x \sin s \implies \left.\frac{\partial \langle Y \rangle}{\partial s}\right|_{s=0} = \sin x \cos(0) = \sin x = O(1).$$
-
-因此，在序列首步真实初态 $s_0 = 0$ 附近，若纠缠层采用近恒等初始化（`init_std=0.05`）：
-- **`RZ + Z` 处于双盲死通道**：相位旋转完全不改变 $Z$ 轴投影，只能依赖 $O(w^2)$ 的微弱纠缠混叠泄漏梯度；
-- **`RZ + X` 在 $s = 0$ 处存在二阶驻点**：$\cos s = 1 - \frac{1}{2}s^2 + \cdots$，一阶导数严格归零，仅在非零扰动 $s \sim \mathcal{N}(0, 0.1)$ 下显现 $O(s)$ 导数；
-- **`RZ + Y` 是唯一在 $s=0, w=0$ 处具备非零一阶响应的共轭读出基**；而同轴 `RY + Z` 给出 $\langle Z \rangle = \cos(x + s)$，导数 $-\sin(x+s)$ 构成灵敏度上界（但 $R_Y(s)$ 与 $R_Y(x)$ 对易）。
+- **定义与无纠缠前提（Assumption）**：考虑 `qml_lab/recurrent.py:make_recurrent_qnode` 在零纠缠权重极限 $w = 0$（即 `StronglyEntanglingLayers` 退化为恒等算符 $I$）下的单比特演化，输入角 $x \in (-\pi/2, \pi/2)$、隐状态角 $s \in [-\pi/2, \pi/2]$。
+- **命题 2.1（$s=0, w=0$ 处的正交读出盲区）**：
+  1. 输入编码门将 $|0\rangle$ 绕 $Y$ 轴旋转 $x$：
+     $$R_Y(x)|0\rangle = \cos\!\left(\frac{x}{2}\right)|0\rangle + \sin\!\left(\frac{x}{2}\right)|1\rangle,$$
+     其 Bloch 矢量为 $\vec{r}_1 = (\sin x,\ 0,\ \cos x)$，完全位于 $XZ$ 平面内。
+  2. 状态反馈门施加绕 $Z$ 轴相位旋转 $R_Z(s) = \mathrm{diag}(e^{-is/2}, e^{is/2})$：
+     $$|\psi(x, s)\rangle = R_Z(s) R_Y(x)|0\rangle = e^{-is/2}\cos\!\left(\frac{x}{2}\right)|0\rangle + e^{is/2}\sin\!\left(\frac{x}{2}\right)|1\rangle.$$
+  3. 三个正交 Pauli 基的解析期望及关于状态 $s$ 的一阶偏导数为：
+     $$\langle Z \rangle = \cos x \implies \frac{\partial \langle Z \rangle}{\partial s} \equiv 0 \quad (\forall\, x, s),$$
+     $$\langle X \rangle = \sin x \cos s \implies \left.\frac{\partial \langle X \rangle}{\partial s}\right|_{s=0} = -\sin x \sin(0) = 0,$$
+     $$\langle Y \rangle = \sin x \sin s \implies \left.\frac{\partial \langle Y \rangle}{\partial s}\right|_{s=0} = \sin x \cos(0) = \sin x = O(1).$$
+- **推论（Corollary）**：在序列首步真实初态 $s_0 = 0$ 与近恒等初始化（`init_std=0.05`）下：
+  - **`RZ + Z` 处于双盲死通道**：相位旋转完全不改变 $Z$ 轴投影，只能依赖 $O(w^2)$ 的微弱纠缠混叠泄漏梯度；
+  - **`RZ + X` 在 $s = 0$ 处存在二阶驻点**：$\cos s = 1 - \frac{1}{2}s^2 + \cdots$，一阶导数严格归零，仅在非零扰动 $s \sim \mathcal{N}(0, 0.1)$ 下显现 $O(s)$ 导数；
+  - **`RZ + Y` 是唯一在 $s=0, w=0$ 处具备非零一阶响应的共轭读出基**；同轴 `RY + Z` 给出 $\langle Z \rangle = \cos(x + s)$，导数 $-\sin(x+s)$ 构成灵敏度上界（但 $R_Y(s)$ 与 $R_Y(x)$ 对易）。
 
 ### 2.2 伴随修复的代码缺陷与参数规格
 
@@ -94,7 +93,7 @@ L1 各对比臂统一规格：`n_qubits=4, n_layers=1`（12 个线路旋转角�
 | **`l2_quantum_unitary_ssm`**（真正 L2） | 344 | **`1.000 ± 0.000`** | `0.0004 ± 0.0003` | **`1.000 ± 0.000`** | `0.88 s` | `+0.500` CI `[+0.1198, +0.8802]`, $p=0.0217$ ($p_{\text{Holm}}=0.0652$) |
 | `classical_orthogonal_ssm`（$SO(9)$ 对照） | 324 | `1.000 ± 0.000` | `0.0007 ± 0.0006` | `0.950 ± 0.112` | `0.73 s` | — |
 | `classical_rnn`（经典 RNN） | 228 | `0.900 ± 0.137` | `0.248 ± 0.152` | `0.500 ± 0.468` | `0.41 s` | — |
-| `l0_causal_conv`（窗口 $k=4$） | 348 | `0.250 ± 0.000` | `1.387 ± 0.002` | `0.250 ± 0.000` | `0.30 s` | `L2 − L0 = +0.750` ($p_{\text{Holm}}=0.0$ ✓) |
+| `l0_causal_conv`（窗口 $k=4$） | 348 | `0.250 ± 0.000` | `1.387 ± 0.002` | `0.250 ± 0.000` | `0.30 s` | `L2 − L0 = +0.750`（5/5 退化零方差分离；精确符号翻转置换下界 $p_{\text{perm,2s}}=1/16=0.0625$、单侧 $1/32=0.03125$；$t$ 检验在 $\text{SE}=0$ 处无定义） |
 
 ![L1 Bloch-Sphere Channel Probe and Delayed Recall Validation](../figures/state_channel_probe_bloch.png)
 
@@ -103,7 +102,7 @@ L1 各对比臂统一规格：`n_qubits=4, n_layers=1`（12 个线路旋转角�
 ## 5. 讨论、物理边界与效度威胁
 
 - **内部效度**：解析梯度探针无任何训练随机性，直接锁定几何原因；重训实验使用相同参数量（278）、相同优化器与步数，排除容量或超参混杂。注意 L1 的 `RZ+Y` 与 `RY+Z` 提升方向一致且均大幅压低交叉熵（`1.031 -> 0.577 -> 0.297`），但因 $K=4$ 离散准确率粒度为 `0.25` 且 $n=5$ 种子方差较大，Holm 校正后 `p_holm` 位于 `0.065–0.089` 边缘，故表述为「验证了通道修复的功能恢复，但 L1 依然脆弱」。
-- **构念效度**：即便修复了读出基，L1 每步仍把量子态坍缩为 4 维经典期望向量再重新编码，丢失全部量子相位相干性与纠缠记忆；因此在长延迟外推（`pad=8`）上 `RZ+Y`（`0.550`）与 `RY+Z`（`0.700`）仍明显弱于不坍缩的真正 L2 `QuantumUnitarySSM`（`1.000`）。同时，零梯度机制属于特定门/读出基几何盲区，**不构成**高维随机线路 barren plateau 的证据。
+- **构念效度**：即便修复了读出基，L1 每步仍把量子态坍缩为 4 维经典期望向量再重新编码，丢失全部量子相位相干性与纠缠记忆；因此在长延迟外推（`pad=8`）上 `RZ+Y`（`0.550`）与 `RY+Z`（`0.700`）仍明显弱于不坍缩的真正 L2 `QuantumUnitarySSM`（`1.000`）。同时，零梯度机制属于特定门/读出基几何盲区，**不构成**高维随机线路 barren plateau（McClean et al., 2018）的证据。
 - **外部与硬件效度**：在真实硬件上，L1 跨步经典测量反馈意味着每一步必须执行大量 shots 估计 $\langle Y_i \rangle$ 才能把状态回传给下一步，采样误差会沿时间步指数累积（相比 L2 相干演化多出每步测量-重制备墙）。
 
 ---
@@ -122,5 +121,4 @@ L1 各对比臂统一规格：`n_qubits=4, n_layers=1`（12 个线路旋转角�
 
 ## 7. 参考文献
 
-1. Schuld, M., Sweke, R., & Meyer, J. J. (2021). Effect of data encoding on the expressive power of variational quantum machine learning models. *Physical Review A*, 103, 032430.
-2. Chamberland, C., Zhu, G., Yoder, T. J., Hertzberg, J. B., & Cross, A. W. (2020). Topological and subsystem codes on low-degree graphs with flag qubits. *Physical Review X*, 10, 011022.
+1. McClean, J. R., Boixo, S., Smelyanskiy, V. N., Babbush, R., & Neven, H. (2018). Barren plateaus in quantum neural network training landscapes. *Nature Communications*, 9, 4812.

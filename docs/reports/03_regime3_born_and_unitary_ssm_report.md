@@ -33,17 +33,16 @@
 
 ### 2.1 轨道 1：平移不变自回归 MPS 玻恩机（`qml_lab/born_machine.py`）
 
-依 Han et al. (2018) 与 Glasser et al. (2019)，由共享站点张量 $A \in \mathbb{C}^{V \times \chi \times \chi}$（或 $\mathbb{R}^{V \times \chi \times \chi}$）与边界向量 $l, r \in \mathbb{C}^\chi$ 定义任意长度 $T$ 的波函数：
-
-$$\langle x_1 \cdots x_T | \psi_T \rangle = l^\top A^{(x_1)} A^{(x_2)} \cdots A^{(x_T)} r, \qquad P(x_{1:T}) = \frac{|\langle x_{1:T} | \psi_T \rangle|^2}{\langle \psi_T | \psi_T \rangle}.$$
-
-定义右环境格拉姆矩阵递归 $R_T = r r^\dagger$，$R_k = \sum_{s=0}^{V-1} A^{(s)} R_{k+1} (A^{(s)})^\dagger$（每步按 $\mathrm{Tr}(R_k)$ 归一以防数值溢出），则在任意前缀 $x_{<t}$ 处，精确自回归条件概率为：
-
-$$P(x_t = s \mid x_{<t}) = \frac{v_{t-1}^\dagger A^{(s)} R_t (A^{(s)})^\dagger v_{t-1}}{\sum_{s'} v_{t-1}^\dagger A^{(s')} R_t (A^{(s')})^\dagger v_{t-1}},$$
-
-复杂度 $O(T V \chi^3)$，满足 $\sum_{x \in \{0,1\}^T} P(x) \equiv 1$ 且支持精确祖先采样。
-
-- **Periodic-4 干涉理论解**：目标分布 $P^*(x) \propto \cos^2(\frac{\pi}{4}\sum_{t=1}^T x_t)$ 在 $\sum x_t \equiv 2 \pmod 4$ 处因精确相消干涉概率恒为 0。复数 $\chi=2$ MPS 以对角相位矩阵 $A^{(0)} = I_2, A^{(1)} = \mathrm{diag}(e^{i\pi/4}, e^{-i\pi/4})$ 对任意长度 $T$ 精确实现该分布；反之，依据 Perron-Frobenius 定理，任意 $\chi \in \{2, 3\}$ 的非负矩阵无法维持周期 4 的零点干涉。
+- **定义 2.1（MPS 波函数与右环境格拉姆矩阵）**：依 Han et al. (2018) 与 Glasser et al. (2019)，由共享站点张量 $A \in \mathbb{C}^{V \times \chi \times \chi}$（或 $\mathbb{R}^{V \times \chi \times \chi}$）与边界列向量 $l, r \in \mathbb{C}^\chi$ 定义任意长度 $T$ 的波函数：
+  $$\langle x_1 \cdots x_T | \psi_T \rangle = l^\top A^{(x_1)} A^{(x_2)} \cdots A^{(x_T)} r, \qquad P(x_{1:T}) = \frac{|\langle x_{1:T} | \psi_T \rangle|^2}{\langle \psi_T | \psi_T \rangle}.$$
+  记左前缀行向量 $v_{t-1}^\top = l^\top A^{(x_1)} \cdots A^{(x_{t-1})}$（其中 $v_0^\top = l^\top$），定义右环境厄米半正定格拉姆矩阵递归 $R_T = r r^\dagger$、$R_k = \sum_{s=0}^{V-1} A^{(s)} R_{k+1} (A^{(s)})^\dagger$（每步按 $\mathrm{Tr}(R_k)$ 归一以防数值溢出）。
+- **命题 2.1（精确自回归条件概率）**：在任意前缀 $x_{<t}$ 处，令 $u_t^{(s)\top} = v_{t-1}^\top A^{(s)}$，则精确玻恩边缘条件概率为（与 `qml_lab/born_machine.py:134` 逐项一致）：
+  $$P(x_t = s \mid x_{<t}) = \frac{v_{t-1}^\top A^{(s)} R_t (A^{(s)})^\dagger v_{t-1}^*}{\sum_{s'} v_{t-1}^\top A^{(s')} R_t (A^{(s')})^\dagger v_{t-1}^*},$$
+  配分函数归一化为 $Z_T \propto l^\top R_0 l^*$。注意复数情形下 $R_t$ 为复厄米而非实对称矩阵，必须写为 $v_{t-1}^\top A^{(s)} R_t (A^{(s)})^\dagger v_{t-1}^*$（而非 $v_{t-1}^\dagger A^{(s)} R_t (A^{(s)})^\dagger v_{t-1}$，后者会对 $R_t$ 的非对角虚部取错共轭）。算法复杂度 $O(T V \chi^3)$，满足 $\sum_{x \in \{0,1\}^T} P(x) \equiv 1$ 且支持精确祖先采样。
+- **命题 2.2（Periodic-4 固定键维 $\chi \le 3$ 的 Perron-Frobenius 分离）**：
+  - **前提假设（Assumptions）**：目标分布 $P^*(x) \propto \cos^2(\frac{\pi}{4}\sum_{t=1}^T x_t)$ 在 $\sum x_t \equiv 2 \pmod 4$ 处严格为零。考察平移不变、非负实入口的有限键维转移矩阵 $A^{(s)} \ge 0$（维度 $\chi \times \chi$）在不可约（irreducible）与循环周期（index of imprimitivity $h$）框架下的周期表达能力。
+  - **结论**：复数 $\chi=2$ MPS 以对角相位矩阵 $A^{(0)} = I_2,\; A^{(1)} = \mathrm{diag}(e^{i\pi/4}, e^{-i\pi/4})$ 对任意长度 $T$ 精确实现该分布；反之，依据非负矩阵有向图与 Perron-Frobenius 非本原指标（imprimitivity）定理，任意维度 $\chi \le 3$ 的非负矩阵其有向图最大简单环长与不可约块的循环周期均不超过 $\chi \le 3$，无法在任意长度 $T$ 上维持精确周期为 4 的零点模式。
+  - **边界说明**：若放宽键维至 $\chi = 4$，非负循环移位矩阵 $A^{(1)} = C_4$（4 阶置换阵）**可以**精确表示 Periodic-4；因此本实验验证的是**固定键维 $\chi \le 3$（及等 24 参）下的复振幅干涉压缩优势**，而非一般非负模型的不可能性。
 - **单变量控制 `ClassicalNonNegMPS`**：继承相同代码路径与转移矩阵收缩，仅施加 `F.softplus` 强制张量非负，并采用精确 `softplus^{-1}` 稀疏恒等初始化，避免 `softplus(0)=0.693` 造成不公平稠密劣化。
 
 ### 2.2 轨道 2：真正 L2 `QuantumUnitarySSM`（`qml_lab/quantum_ssm.py`）
@@ -52,7 +51,7 @@ $$P(x_t = s \mid x_{<t}) = \frac{v_{t-1}^\dagger A^{(s)} R_t (A^{(s)})^\dagger v
 
 $$H(x_t) = \sum_{k=1}^{36} \theta_{x_t, k} P_k, \qquad U(x_t) = e^{-i H(x_t)} \in U(8), \qquad |\psi_t\rangle = U(x_t) |\psi_{t-1}\rangle.$$
 
-无任何中间测量坍缩；仅在读出端通过白化构造的**完备 POVM**（$\sum_{c=0}^{C-1} M_c = I_8$，强制 `povm_rank >= ceil(8 / C)`）输出精确玻恩概率 $P(c \mid x_{\le t}) = \langle \psi_t | M_c | \psi_t \rangle$，**零经典 MLP 参数**。`verify_against_pennylane()` 在真实 PennyLane `default.qubit` 上逐时间步施加 `qml.QubitUnitary(U(x_t))` 校验态矢量与 POVM 概率。经典几何对照 `ClassicalOrthogonalSSM` 使用反对称生成元 $A(x_t) = -A(x_t)^\top \implies O(x_t) = e^{A(x_t)} \in SO(9)$ 与完备实平方读出。
+无任何中间测量坍缩；仅在读出端通过双精度约化 QR 正交白化（`orthonormal_povm_kraus`，无 $\epsilon I$ 欠归一偏置）构造**完备 POVM**（$\sum_{c=0}^{C-1} M_c = I_8$ 达机器精度，强制 `povm_rank >= ceil(8 / C)`），输出精确玻恩概率 $P(c \mid x_{\le t}) = \langle \psi_t | M_c | \psi_t \rangle$，**零经典 MLP 参数**。`verify_against_pennylane()` 在真实 PennyLane `default.qubit` 上逐时间步施加 `qml.QubitUnitary(U(x_t))` 校验态矢量与 POVM 概率。经典几何对照 `ClassicalOrthogonalSSM` 使用反对称生成元 $A(x_t) = -A(x_t)^\top \implies O(x_t) = e^{A(x_t)} \in SO(9)$ 与同口径 QR 正交实平方读出。
 
 ---
 
@@ -88,8 +87,10 @@ $$H(x_t) = \sum_{k=1}^{36} \theta_{x_t, k} P_k, \qquad U(x_t) = e^{-i H(x_t)} \i
 | **`l2_quantum_unitary_ssm`** | 300 | **`1.000 ± 0.000`** | **`1.000 ± 0.000`** | **`1.000 ± 0.000`** | 基准（PennyLane `max|Δψ|=1.21e-7`, `max|Δp|=2.38e-7`） | **`1.000 ± 0.000`** / **`1.000 ± 0.000`** |
 | `classical_orthogonal_ssm` | 270 | `1.000 ± 0.000` | `1.000 ± 0.000` | `1.000 ± 0.000` | `L2 − Orth = 0.000` (`p_holm=1.000`) | `1.000 ± 0.000` / `0.950 ± 0.112` |
 | `classical_rnn` | 327 | `0.595 ± 0.134` | `0.321 ± 0.153` | `0.270 ± 0.155` | `L2 − RNN = +0.730` `[+0.5379,+0.9221]` (**`0.000912` ✓**) | `0.900 ± 0.137` / `0.500 ± 0.468` |
-| `l1_quantum_fixed_rzy` | 278 | `0.390 ± 0.126` | `0.331 ± 0.070` | `0.291 ± 0.059` | `L2 − L1 = +0.709` `[+0.6363,+0.7817]` (**`3.32e-5` ✓**) | `0.750 ± 0.306` / `0.550 ± 0.326` |
+| `l1_quantum_fixed_rzy` | 278* | `0.390 ± 0.126` | `0.331 ± 0.070` | `0.291 ± 0.059` | `L2 − L1 = +0.709` `[+0.6363,+0.7817]` (**`3.32e-5` ✓**) | `0.750 ± 0.306` / `0.550 ± 0.326` |
 | `l0_causal_conv` | 334 | `0.180 ± 0.018` | `0.176 ± 0.016` | `0.156 ± 0.018` | `L2 − L0 = +0.844` `[+0.8214,+0.8666]` (**`2.06e-7` ✓**) | `0.250 ± 0.000` / `0.250 ± 0.000` |
+
+*注：① 归档 JSON 中 $S_3$ 的 L1 臂历史运行传入了 `vocab_size=6`（含 24 个未用 embedding 死参数，计 278p）；代码现已升级为 `vocab_size=3, n_classes=6`（254p，消除死参数）。② 在 $n=5$ 小样本下，表内 Student-$t$ 极小 $p$ 值依赖正态前提；对应无参数精确符号翻转置换检验双侧离散下界为 $p_{\text{perm,2s}} \ge 1/16 = 0.0625$（单侧 $1/32 = 0.03125$），对延迟回忆 `L2 − L0 = +0.750`（5/5 退化零方差分离）统一由 `qml_lab/stats.py` 报告精确置换下界而非硬编码 `p = 0.0`。*
 
 ![Regime III Quantum-Native Sequence Benchmarks Summary](../figures/quantum_native_seq_summary.png)
 

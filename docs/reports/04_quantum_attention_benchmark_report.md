@@ -54,18 +54,20 @@ $$P(\text{ancilla}=0) = \frac{1 + |\langle \psi_q | \psi_{k_j} \rangle|^2}{2} \i
 3. **精确 3 阶 QSVT 相位多项式**：定义辅助子空间投影相位门 $\Pi_\phi = e^{i\phi(2\Pi - I)}$（PennyLane `qml.PCPhase(phi, dim=8)`），对 4 个可学习相位角 $\Phi = (\phi_0, \phi_1, \phi_2, \phi_3)$ 施加交替序列 $U_\Phi = \Pi_{\phi_0} W \Pi_{\phi_1} W^\dagger \Pi_{\phi_2} W \Pi_{\phi_3}$。由精确块代数恒等式（与 `PREPARE` 补全规范完全无关）：
    $$|\tilde{\psi}_{\text{out}}\rangle_S = (\langle 0|_A \otimes I_S)\, U_\Phi\, (|0\rangle_A \otimes |\psi_q\rangle_S) = e^{i(\phi_0+\phi_3)}\Big[c_1(\Phi)\, A + c_3(\Phi)\, A A^\dagger A\Big]|\psi_q\rangle_S,$$
    其中 $c_1 = e^{i(\phi_1-\phi_2)} + e^{-i\phi_1}(e^{i\phi_2}-e^{-i\phi_2})$，$c_3 = (e^{i\phi_1}-e^{-i\phi_1})(e^{i\phi_2}-e^{-i\phi_2})$。后选择成功概率为 $p_{\text{succ}} = \langle\tilde{\psi}_{\text{out}}|\tilde{\psi}_{\text{out}}\rangle \le 1$。
-4. **完备 POVM 读出**：对归一后态 $|\psi_{\text{out}}\rangle = |\tilde{\psi}_{\text{out}}\rangle/\sqrt{p_{\text{succ}}}$ 施加完备 POVM（$\sum_{c=0}^3 M_c = I_8$），输出精确玻恩概率 $P(c) = \langle\psi_{\text{out}}|M_c|\psi_{\text{out}}\rangle$，**零经典 MLP 参数**。
+4. **完备 POVM 读出**：对归一后态 $|\psi_{\text{out}}\rangle = |\tilde{\psi}_{\text{out}}\rangle/\sqrt{p_{\text{succ}}}$ 施加经双精度约化 QR 正交白化（`orthonormal_povm_kraus`，无 $\epsilon I$ 欠归一偏置、无需事后概率重归一掩盖）构造的完备 POVM（$\sum_{c=0}^3 M_c = I_8$ 达机器精度），输出精确玻恩概率 $P(c) = \langle\psi_{\text{out}}|M_c|\psi_{\text{out}}\rangle$，**零经典 MLP 参数**。
 
-### 2.4 精确参数分解（`attention_parameter_breakdown`）
+### 2.4 精确参数分解（`attention_parameter_breakdown`）与核算边界
 
-| 范式与模型臂 | 总参数量 | 量子参数 | 经典参数 | 量子参数占比 | 组成明晰 |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Regime I `classical_dot_attn` | 940 | 0 | 940 | `0.0%` | `embed 440, w_q 80, w_k 80, w_v 280, head 60` |
-| Regime I `classical_overlap_attn` | 941 | 0 | 941 | `0.0%` | 同上 + `attn_scale 1` |
-| Regime I `classical_linear_mixer` | 938 | 0 | 938 | `0.0%` | `embed 440, w_q 80, w_k 80, w_v 260, token_gate 22, head 56` |
-| Regime II `quantum_swap_test_attn` | 941 | **0** | 941 | `0.0%` | 同 `Overlap`；无参 5-qubit `CSWAP` 重叠子程序 |
-| Regime III `quantum_quixer_lcu_qsvt` | **946** | **946** | **0** | **`100.0%`** | `theta 792, prepare_logits 22, qsvt_phases 4, povm 128` |
-| Regime III `quantum_quixer_uniform_lcu` | **924** | **924** | **0** | **`100.0%`** | `theta 792, qsvt_phases 4, povm 128` |
+| 范式与模型臂 | 总参数量 | 模块内量子路径参数 | 经典网络参数 | 组成明晰 |
+| --- | ---: | ---: | ---: | --- |
+| Regime I `classical_dot_attn` | 940 | 0 | 940 | `embed 440, w_q 80, w_k 80, w_v 280, head 60` |
+| Regime I `classical_overlap_attn` | 941 | 0 | 941 | 同上 + `attn_scale 1` |
+| Regime I `classical_linear_mixer` | 938 | 0 | 938 | `embed 440, w_q 80, w_k 80, w_v 260, token_gate 22, head 56` |
+| Regime II `quantum_swap_test_attn` | 941 | **0** | 941 | 同 `Overlap`；无参 5-qubit `CSWAP` 重叠子程序 |
+| Regime III `quantum_quixer_lcu_qsvt` | **946** | **946*** | **0** | `theta 792`（词元→哈密顿量查表）, `prepare_logits 22`（查询无关静态词元门控）, `qsvt_phases 4`, `povm 128` |
+| Regime III `quantum_quixer_uniform_lcu` | **924** | **924*** | **0** | `theta 792`, `qsvt_phases 4`, `povm 128` |
+
+> **参数核算与构念透明说明**：① `attention_parameter_breakdown` 将 Quixer 的全部 `946` 个可训练参数归入零 MLP / 零 Softmax 的量子模块（`100%` 非神经网络主干），但其中 `theta`（`792`）与 `prepare_logits`（`22`）本质上是**按词元 ID 索引的经典参数查找表**，驱动量子门生成元与 `PREPARE` 振幅制备，并非 946 个独立固定硬件旋钮；② `learned_prepare` 施加的是**查询无关的静态词元门控** `softplus(g(x_t))`，在当前 22-token 原子绑定任务（无位置绑定）中主要抑制 2 个固定干扰词元，不等价于查询-键动态注意力权重。
 
 ---
 

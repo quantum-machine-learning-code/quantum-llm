@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| Python | 3.13（Linux / WSL & Windows 侧均验证） |
+| Python | 3.11+（Linux / macOS / Windows CPU 验证，测试基线 3.13） |
 | PennyLane | 0.45.1 |
 | torch | 2.15.0（CPU 版） |
 | numpy / scipy / scikit-learn | 2.5.4 / 1.18.1 / 1.9.1 |
@@ -19,26 +19,30 @@
 若默认镜像源缺少新版 `torch` CPU wheel，可使用官方 PyTorch CPU 源配合 PyPI 安装：
 
 ```bash
-python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu \
-    -r requirements.txt
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e ".[dev]"
 ```
 
 ## 2. 复现检查清单
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/python -m pip install -e ".[dev]"
 
-# 1. 离线契约测试（验证末字符采样、条件熵下界、48维读出、因果零泄漏、权重对齐、确定性评估）
+# 1. 离线契约与数学不变量测试（验证 30-Pauli / 3 QWC 规范读出、因果零泄漏、权重对齐、POVM、置换下界等）
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python -m pytest -v
 .venv/bin/python tests/smoke_test.py
 
 # 2. 快速冒烟运行（仅写 results/，不覆盖 docs/）
-.venv/bin/python experiments/train_llm.py --quick
-.venv/bin/python experiments/diagnose_llm.py --quick
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/matched_task2.py --quick
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/benchmark_quantum_native_seq.py --quick
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/benchmark_quantum_attention.py --quick
 
-# 3. 正式受控实验与 5-Seed 诊断
-.venv/bin/python experiments/train_llm.py --steps 200 --seed 0
-.venv/bin/python experiments/diagnose_llm.py --steps 300 --seeds 0 1 2 3 4 --workers 12
+# 3. 正式受控实验（CPU 复现务必设 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 且 --workers <= 4 防 OOM）
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/matched_task2.py --workers 4
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/benchmark_quantum_native_seq.py --workers 4
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/benchmark_quantum_attention.py --workers 4
 ```
 
 ## 3. 关键工程不变量

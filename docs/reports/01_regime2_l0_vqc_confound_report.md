@@ -16,7 +16,7 @@
 
 ## 1. 引言、研究问题与正式假设
 
-将小规模参数化量子线路（VQC）作为逐位置非线性层（L0）嵌入经典神经网络主干（Embedding + 因果卷积 + MLP 分类头），是当前 NISQ 文献中常见的混合量子-经典范式（Regime II）。然而，当经典组件承载 99% 以上参数且两臂存在缩放因子、初始化或基函数族不对称时，性能差异极易被误归因于「量子效应」或「量子过拟合」。依据 Schuld et al. (2021) 的傅里叶级数理论，单层角度编码配合两体 Pauli 观测量本质上在低维输入瓶颈 $h_t \in [-\pi/2, \pi/2]^Q$ 上计算一阶与二阶截断三角多项式。
+将小规模参数化量子线路（VQC）作为逐位置非线性层（L0）嵌入经典神经网络主干（Embedding + 因果卷积 + MLP 分类头），是当前 NISQ 文献中常见的混合量子-经典范式（Regime II）。然而，当经典组件承载 99% 以上参数且两臂存在缩放因子、初始化或基函数族不对称时，性能差异极易被误归因于「量子效应」或「量子过拟合」。依据 Schuld et al. (2021) 的傅里叶级数理论，对 4 维瓶颈输入 $h_t \in [-\pi/2, \pi/2]^4$ 施加单层单比特角度编码后接纠缠门，其期望值落在逐坐标阶数 $\le 1$ 的多变量傅里叶空间（维数最高 $3^4 = 81$）；为隔离纠缠高阶项与低阶三角基的贡献，本报告同时构造精确 12 参的 1-/2-体截断经典替身 `ClassicalTrigBilinearLayer`。
 
 本实验提出两项核心研究问题与可证伪假设：
 
@@ -42,14 +42,21 @@ $$|\psi(h_t; \theta)\rangle = U_{\text{ent}}(\theta) \left(\bigotimes_{i=0}^{3} 
 
 $$\mathcal{O}_{30} = \{Z_i, X_i, Y_i\}_{i=0}^{3} \cup \{Z_i Z_j, X_i X_j, Y_i Y_j\}_{0 \le i < j < 4}, \qquad |\mathcal{O}_{30}| = 3n + 3\binom{n}{2} = 30.$$
 
-程序化调用 `qml.pauli.group_observables(..., grouping_type="qwc")` 验证：`count_qwc_groups(4, "z+x+y+zzall+xxall+yyall") == 3`（仅需全 $Z$、全 $X$、全 $Y$ 三个测量基），显著低于历史混基 48-Pauli 读出（`legacy_rich48`，10 个 QWC 组）。按 Schuld et al. (2021)，这些期望值落在 $\text{span}\{\cos h_i, \sin h_i, \cos h_i \cos h_j, \sin h_i \sin h_j, \cos h_i \sin h_j\}$ 所张成的二阶截断傅里叶空间内。
+程序化调用 `qml.pauli.group_observables(..., grouping_type="qwc")` 验证：`count_qwc_groups(4, "z+x+y+zzall+xxall+yyall") == 3`（仅需全 $Z$、全 $X$、全 $Y$ 三个测量基），显著低于历史混基 48-Pauli 读出（`legacy_rich48`，10 个 QWC 组）。
 
-### 2.2 等参经典三角替身 `ClassicalTrigBilinearLayer`
+- **命题 2.1（单层纠缠 VQC 的精确傅里叶空间与权重-4 拉回）**：
+  - **定义与前提**：令输入编码为单层单比特旋转 $S(h) = \bigotimes_{i=0}^{3} R_Y(h_i)$，纠缠层为 1 层 `StronglyEntanglingLayers`，即逐比特单比特旋转 $R(\theta)$ 后接 4-CNOT 环 $U_{\text{CNOT-ring}} = \mathrm{CNOT}_{3\to 0}\,\mathrm{CNOT}_{2\to 3}\,\mathrm{CNOT}_{1\to 2}\,\mathrm{CNOT}_{0\to 1}$。
+  - **结论**：按 Schuld, Sweke & Meyer (2021)，单层单比特编码的频率集合为 $\Omega = \{-1, 0, +1\}^4$——即**逐坐标阶数 $\le 1$**，而非总阶数 $\le 2$，完整实三角函数基含 **$3^4 = 81$ 项**（包含常数 DC 项 $1$ 以及 1、2、3、4 体乘积项）。显式海森堡拉回 2 体观测量 $Y_0 Y_2 \in \mathcal{O}_{30}$ 通过 4-CNOT 环即得**权重为 4** 的厄米 Pauli 算符：
+    $$U_{\text{CNOT-ring}}^\dagger (Y_0 Y_2) U_{\text{CNOT-ring}} = +1 \cdot Y_0 X_1 X_2 Y_3.$$
+    再经一般单比特 `Rot` 门共轭后，在 $S(h)|0\rangle^{\otimes 4}$ 上的期望包含非零四阶项（如 $\sin h_0 \sin h_1 \sin h_2 \sin h_3$）与非零常数项。因此 4-qubit 纠缠 VQC 并不局限于二阶截断傅里叶空间。
+  - **经验观察**：如下文 §4.1 所示，3 体与 4 体高阶项在课题二独立验证集上并未产生统计可见增益。
 
-为隔离「量子线路纠缠」与「显式一/二阶三角单项式基」，`qml_lab/models.py` 实现 `ClassicalTrigBilinearLayer(in_dim=4, out_dim=30, param_mode="matched")`：
+### 2.2 等参 1-/2-体截断经典替身 `ClassicalTrigBilinearLayer`
+
+为隔离「纠缠产生的 3-/4-体高阶项（81 维空间）」与「1-/2-体三角单项式截断子空间」，`qml_lab/models.py` 实现 `ClassicalTrigBilinearLayer(in_dim=4, out_dim=30, param_mode="matched")`：
 
 1. 对 $h_t \in \mathbb{R}^4$ 施加 **12 个可训练参数**（与 4q 1-layer VQC 精确 1:1 匹配：4 维逐通道缩放 $\alpha$、4 维相位偏移 $\beta$、4 维输出门控 $\gamma$）：$\tilde{h}_{t,i} = \alpha_i h_{t,i} + \beta_i$；
-2. 构造一/二阶三角特征向量 $\phi(\tilde{h}_t) = [\cos \tilde{h}_i, \sin \tilde{h}_i, \cos\tilde{h}_i\cos\tilde{h}_j, \sin\tilde{h}_i\sin\tilde{h}_j, \cos\tilde{h}_i\sin\tilde{h}_j, \sin\tilde{h}_i\cos\tilde{h}_j] \in \mathbb{R}^{32}$；
+2. 构造 **32 维 1-/2-体截断**三角特征向量 $\phi(\tilde{h}_t) = [\cos \tilde{h}_i, \sin \tilde{h}_i, \cos\tilde{h}_i\cos\tilde{h}_j, \sin\tilde{h}_i\sin\tilde{h}_j, \cos\tilde{h}_i\sin\tilde{h}_j, \sin\tilde{h}_i\cos\tilde{h}_j] \in \mathbb{R}^{32}$（显式省略常数项与 3-/4-体项；可训练 $\alpha_i$ 同时引入逐通道频率缩放，因此它是 12 参 2 体截断替身，而非 81 维 VQC 空间的精确函数类恒等）；
 3. 经固定 QR 正交随机投影缓冲区 $P \in \mathbb{R}^{32 \times 30}$ 映射至 30 维读出并乘以共享可学习标量 `out_scale`。
 
 ### 2.3 精确参数分解（`parameter_breakdown`）
@@ -69,7 +76,7 @@ $$\mathcal{O}_{30} = \{Z_i, X_i, Y_i\}_{i=0}^{3} \cup \{Z_i Z_j, X_i X_j, Y_i Y_
 
 - **课题二严格对齐基准（`experiments/matched_task2.py`）**：
   - **自变量**：仅 `transform_type` $\in \{\text{quantum}, \text{classical}, \text{classical\_trig}\}$；外加单独诊断臂 `diag_unmatched_q_scale5`（固定 `scale=5.0, near_identity_init=True`）以隔离历史混杂。
-  - **受控变量**：代码级断言 13 个配置字段完全一致（`n_qubits=4, n_layers=1, observables="z+x+y+zzall+xxall+yyall", pre_scale=True, near_identity_init=False, scale="learnable", scale_init=1.0, head="mlp", hidden=30, context_window=4`）；同 seed 三臂的 `embed / causal_conv / head` 初始权重 SHA256 逐位一致（`weight_control_checks.all_passed = true`），初始读出标准差落在同一量级（`0.3261 / 0.3951 / 0.3765`）。
+  - **受控变量**：代码级断言 13 个配置字段完全一致（`n_qubits=4, n_layers=1, observables="z+x+y+zzall+xxall+yyall", pre_scale=True, near_identity_init=False, scale="learnable", scale_init=1.0, head="mlp", hidden=48, context_window=4`）；同 seed 三臂的 `embed / causal_conv / head` 初始权重 SHA256 逐位一致（`weight_control_checks.all_passed = true`），初始读出标准差落在同一量级（`0.3261 / 0.3951 / 0.3765`）。
   - **数据集与切分**：句级 disjoint 独立字符语料（训练 3,171 字符 / 44 句，主题外验证 947 字符 / 14 句，词表 $V=29$，验证集 $k=4$ 上下文覆盖率 `0.3867`，训练 $k=4$ 熵下界 `0.3309` nats）。
   - **训练与统计**：5 独立种子 `[0, 1, 2, 3, 4]`，`steps=400, batch_size=8, seq_len=16, lr=0.01`（Adam）；同 seed 配对双侧 95% Student-$t$ 置信区间 + Holm-Bonferroni 多重比较校正。
 - **课题一模 112 加法（`docs/matched_v4_metrics.json`, `docs/embedding_ablation_metrics.json`, `docs/grokking_no_prior.json`）**：
@@ -101,7 +108,7 @@ $$\mathcal{O}_{30} = \{Z_i, X_i, Y_i\}_{i=0}^{3} \cup \{Z_i Z_j, X_i X_j, Y_i Y_
 
 ![Regime II Matched Task 2 Comparison and Confound Isolation](../figures/matched_task2_comparison.png)
 
-关键发现：① **拒绝 $H_{0,1}$**：仅恢复旧版 `scale=5.0 + near_identity_init=True` 就使同一量子线路过拟合间隙飙升 `+0.1249`（$p_{\text{Holm}}=0.00971$），证实历史 `+0.3263` 过拟合差异极大程度上源于固定 5× 缩放导致的早熟尖锐 logits；② **无法拒绝 $H_{0,2}$**：对齐后量子与 `ClassicalTrig` 验证 loss 差仅 `-0.0030`（$p_{\text{Holm}}=0.8946$），且纯经典 `ClassicalTrig` 自身相对 `Tanh` 也呈现更大拟合紧度（`train -0.0937`, $p_{\text{Holm}}=0.00260$）与更大间隙（`+0.1346`, $p_{\text{Holm}}=0.00610$），彻底说明机理是**二阶三角单项式基**而非量子纠缠。
+关键发现：① **拒绝 $H_{0,1}$**：仅恢复旧版 `scale=5.0 + near_identity_init=True` 就使同一量子线路过拟合间隙飙升 `+0.1249`（$p_{\text{Holm}}=0.00971$），证实历史 `+0.3263` 过拟合差异极大程度上源于固定 5× 缩放导致的早熟尖锐 logits；② **无法拒绝 $H_{0,2}$**：对齐后 81 维傅里叶空间的量子臂与仅保留 32 维 1-/2-体截断的 `ClassicalTrig` 验证 loss 差仅 `-0.0030`（$p_{\text{Holm}}=0.8946$），且纯经典 `ClassicalTrig` 自身相对 `Tanh` 也呈现更大拟合紧度（`train -0.0937`, $p_{\text{Holm}}=0.00260$）与更大间隙（`+0.1346`, $p_{\text{Holm}}=0.00610$），说明在当前任务与尺度上，3-/4-体纠缠项未带来泛化增益，主要效应可由低阶三角基完全复现。
 
 ### 4.2 课题一模 112 组合泛化加法与先验/Grokking 消融
 
@@ -123,7 +130,7 @@ $$\mathcal{O}_{30} = \{Z_i, X_i, Y_i\}_{i=0}^{3} \cup \{Z_i Z_j, X_i X_j, Y_i Y_
 
 | 核查项 | 规范记录 |
 | --- | --- |
-| **软件环境** | Python `3.13.13`, PennyLane `0.45.1`, PyTorch `2.15.0+cpu`, NumPy `2.5.4`, SciPy `1.18.1`, Matplotlib `3.11.2`, OS `Linux-5.15.167.4-microsoft-standard-WSL2-x86_64` |
+| **软件环境** | Python `3.13.13`, PennyLane `0.45.1`, PyTorch `2.15.0+cpu`, NumPy `2.5.4`, SciPy `1.18.1`, Matplotlib `3.11.2`, OS `Linux (x86_64, CPU)` |
 | **随机种子** | 5 独立种子 `seeds = [0, 1, 2, 3, 4]`；数据采样、模型初始化与评估均显式设定独立 `torch.Generator` |
 | **量子线路与测量** | 4 qubits, `n_layers=1` `StronglyEntanglingLayers` (12 参数), 规范 30-Pauli 读出 (**3 QWC groups**，解析期望，无有限 shot 噪声) |
 | **复现命令** | `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/matched_task2.py --workers 4`<br>`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/train_addition.py --matched --lr 0.003 --scale-init 5 --workers 4 --no-figure`<br>`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 .venv/bin/python experiments/plot_report_figures.py` |
@@ -134,4 +141,3 @@ $$\mathcal{O}_{30} = \{Z_i, X_i, Y_i\}_{i=0}^{3} \cup \{Z_i Z_j, X_i X_j, Y_i Y_
 ## 7. 参考文献
 
 1. Schuld, M., Sweke, R., & Meyer, J. J. (2021). Effect of data encoding on the expressive power of variational quantum machine learning models. *Physical Review A*, 103, 032430.
-2. Chamberland, C., Zhu, G., Yoder, T. J., Hertzberg, J. B., & Cross, A. W. (2020). Topological and subsystem codes on low-degree graphs with flag qubits. *Physical Review X*, 10, 011022.
