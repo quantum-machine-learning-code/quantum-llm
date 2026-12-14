@@ -32,7 +32,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy import stats
 import torch
 import torch.nn.functional as F
 
@@ -45,6 +44,11 @@ from qml_lab.quantum_attention import (
     attention_parameter_breakdown,
     build_kv_recall_dataset,
 )
+from qml_lab.stats import (
+    holm_bonferroni as _holm,
+    mean_std as _mean_std,
+    paired_ci as _paired_ci,
+)
 from qml_lab.utils import set_seed
 
 DOCS = ROOT / "docs"
@@ -52,51 +56,6 @@ FIGURES = DOCS / "figures"
 RESULTS = ROOT / "results"
 
 SHOT_BUDGETS = (100, 500, 2000)
-
-
-def _paired_ci(a: list[float], b: list[float]) -> dict[str, Any]:
-    d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    n = len(d)
-    mean = float(d.mean())
-    sd = float(d.std(ddof=1)) if n > 1 else 0.0
-    se = sd / math.sqrt(n) if n > 1 else 0.0
-    if n > 1 and se > 0:
-        tcrit = float(stats.t.ppf(0.975, df=n - 1))
-        half = tcrit * se
-        pval = float(2 * stats.t.sf(abs(mean / se), df=n - 1))
-    elif n > 1 and abs(mean) > 1e-12:
-        half, pval = 0.0, 0.0
-    else:
-        half, pval = 0.0, 1.0
-    return {
-        "n": n,
-        "mean_diff": mean,
-        "std_diff": sd,
-        "ci95_low": mean - half,
-        "ci95_high": mean + half,
-        "p_value": pval,
-        "significant_95_uncorrected": bool(mean - half > 0 or mean + half < 0),
-        "per_seed_diff": [round(float(x), 6) for x in d],
-    }
-
-
-def _holm(tests: dict[str, dict[str, Any]], keys: list[str]) -> None:
-    order = sorted(keys, key=lambda k: tests[k]["p_value"])
-    m = len(order)
-    running = 0.0
-    for idx, key in enumerate(order):
-        adj = min(1.0, (m - idx) * tests[key]["p_value"])
-        running = max(running, adj)
-        tests[key]["p_holm"] = float(running)
-        tests[key]["holm_significant"] = bool(running < 0.05)
-
-
-def _mean_std(vals: list[float]) -> dict[str, float]:
-    arr = np.asarray(vals, dtype=float)
-    return {
-        "mean": float(arr.mean()),
-        "std": float(arr.std(ddof=1)) if len(arr) > 1 else 0.0,
-    }
 
 
 def _build_arm(arm: str, vocab_size: int, n_classes: int) -> tuple[torch.nn.Module, bool]:

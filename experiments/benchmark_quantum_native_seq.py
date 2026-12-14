@@ -2,10 +2,11 @@
 
 Track 1 — Autoregressive Tensor-Network Born Machine (``qml_lab/born_machine.py``):
   * Task 1A: Periodic-4 Quantum Interference Language P*(x) ∝ cos^2(pi/4 * sum x_t)
-    (Train T=8, Val T=8, Test-ID T=8, OOD T=12, 14). Tests Perron-Frobenius separation
-    between signed ``QuantumMPSBornMachine(chi=2)`` (12 params, destructive interference)
-    and its exact single-variable control ``ClassicalNonNegMPS(chi=2)`` (12 params, no
-    destructive interference) + ``ClassicalCausalRNNLM``.
+    (Train T in {4, 6, 8}, Val T in {4, 6, 8}, Test-ID T=8, OOD T=12, 14). Tests fixed-chi
+    Perron-Frobenius separation between complex ``QuantumMPSBornMachine(chi=2)`` (24 params,
+    destructive interference) and strictly non-negative controls ``ClassicalNonNegMPS(chi=2)``
+    (12 params, same bond dim) & ``ClassicalNonNegMPS(chi=3)`` (24 params, matched param count)
+    + ``ClassicalCausalRNNLM``.
   * Task 1B: Dyck-1 Balanced Brackets (strict disjoint Train/Val/Test at T=14 + OOD T=16)
     comparing ``QuantumMPSBornMachine(chi=6)`` (84 params) vs ``ClassicalNonNegMPS(chi=6)``
     (84 params) vs ``ClassicalCausalRNNLM`` (98 params).
@@ -29,7 +30,6 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import json
-import math
 import os
 from pathlib import Path
 import sys
@@ -41,7 +41,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import numpy as np
-from scipy import stats
 import torch
 import torch.nn.functional as F
 
@@ -62,55 +61,15 @@ from qml_lab.quantum_ssm import (
     build_s3_dataset,
 )
 from qml_lab.recurrent import QuantumRecurrentLM
+from qml_lab.stats import (
+    holm_bonferroni as _holm,
+    mean_std as _mean_std,
+    paired_ci as _paired_ci,
+)
 from qml_lab.utils import count_parameters, set_seed
 
 DOCS = ROOT / "docs"
 RESULTS = ROOT / "results"
-
-
-def _paired_ci(a: list[float], b: list[float]) -> dict[str, Any]:
-    d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    n = len(d)
-    mean = float(d.mean())
-    sd = float(d.std(ddof=1)) if n > 1 else 0.0
-    se = sd / math.sqrt(n) if n > 1 else 0.0
-    if n > 1 and se > 0:
-        tcrit = float(stats.t.ppf(0.975, df=n - 1))
-        half = tcrit * se
-        pval = float(2 * stats.t.sf(abs(mean / se), df=n - 1))
-    elif n > 1 and abs(mean) > 1e-12:
-        half, pval = 0.0, 0.0
-    else:
-        half, pval = 0.0, 1.0
-    return {
-        "n": n,
-        "mean_diff": mean,
-        "std_diff": sd,
-        "ci95_low": mean - half,
-        "ci95_high": mean + half,
-        "p_value": pval,
-        "significant_95_uncorrected": bool(mean - half > 0 or mean + half < 0),
-        "per_seed_diff": [round(float(x), 6) for x in d],
-    }
-
-
-def _holm(tests: dict[str, dict[str, Any]], keys: list[str]) -> None:
-    order = sorted(keys, key=lambda k: tests[k]["p_value"])
-    m = len(order)
-    running = 0.0
-    for i, k in enumerate(order):
-        adj = min(1.0, (m - i) * tests[k]["p_value"])
-        running = max(running, adj)
-        tests[k]["p_holm"] = float(running)
-        tests[k]["holm_significant"] = bool(running < 0.05)
-
-
-def _mean_std(vals: list[float]) -> dict[str, float]:
-    a = np.asarray(vals, dtype=float)
-    return {
-        "mean": float(a.mean()),
-        "std": float(a.std(ddof=1)) if len(a) > 1 else 0.0,
-    }
 
 
 # --------------------------------------------------------------------------- #
@@ -446,7 +405,7 @@ def _train_s3_arm(task: tuple[str, dict, int, int]) -> tuple[str, dict[str, Any]
         model = CausalConvTracker(vocab_size=V, n_classes=C, embed_dim=6, hidden_dim=10, context_window=4)
     elif arm == "l1_quantum_fixed_rzy":
         model = QuantumRecurrentLM(
-            vocab_size=C, n_qubits=4, n_layers=1, embed_dim=8, hidden=16,
+            vocab_size=V, n_classes=C, n_qubits=4, n_layers=1, embed_dim=8, hidden=16,
             state_feedback="rz", readout_basis="y", init_std=1.0,
         )
         is_log_probs = False

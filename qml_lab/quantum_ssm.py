@@ -26,6 +26,7 @@ from torch import nn
 import torch.nn.functional as F
 
 __all__ = [
+    "orthonormal_povm_kraus",
     "QuantumUnitarySSM",
     "ClassicalOrthogonalSSM",
     "ClassicalRNNTracker",
@@ -35,6 +36,31 @@ __all__ = [
     "build_s3_dataset",
     "build_deterministic_delayed_recall",
 ]
+
+
+def orthonormal_povm_kraus(raw_ops: torch.Tensor) -> torch.Tensor:
+    """Whiten raw Kraus tensors ``(C, r, d)`` into an exact isometry ``sum_c E_c^H E_c = I_d``.
+
+    Uses reduced QR decomposition in double precision with canonical positive-real diagonal
+    phases on ``R``, guaranteeing ``||sum_c E_c^H E_c - I_d||_max`` at machine precision
+    regardless of raw weight norm (no ``eps * I`` sub-normalization bias under weight decay)
+    and remaining smooth/finite even at degenerate singular values.
+    """
+    n_classes, rank, dim = raw_ops.shape
+    if n_classes * rank < dim:
+        raise ValueError(
+            f"Complete POVM requires n_classes * rank >= dim, got {n_classes}*{rank} < {dim}"
+        )
+    orig_dtype = raw_ops.dtype
+    work_dtype = torch.complex128 if raw_ops.is_complex() else torch.float64
+    mat = raw_ops.to(work_dtype).reshape(n_classes * rank, dim)
+    q_mat, r_mat = torch.linalg.qr(mat, mode="reduced")
+    diag_r = torch.diagonal(r_mat)
+    abs_r = diag_r.abs()
+    ones = torch.ones_like(diag_r)
+    phase = torch.where(abs_r > 1e-12, diag_r / abs_r.clamp(min=1e-12), ones)
+    q_canon = q_mat * phase.unsqueeze(0)
+    return q_canon.reshape(n_classes, rank, dim).to(orig_dtype)
 
 
 def _pauli_1_and_2_body_basis(n_qubits: int) -> torch.Tensor:
@@ -121,14 +147,7 @@ class QuantumUnitarySSM(nn.Module):
     def povm_kraus(self) -> torch.Tensor:
         """Return normalized POVM Kraus operators ``E`` of shape ``(C, r, d)`` with ``sum_c E_c^H E_c = I``."""
         F_ops = torch.complex(self.povm_real, self.povm_imag)  # (C, r, d)
-        # S = sum_c F_c^H F_c + eps I (strictly positive definite Hermitian)
-        S = torch.einsum("cri,crj->ij", F_ops.conj(), F_ops)
-        S = 0.5 * (S + S.conj().transpose(-1, -2))
-        S = S + 1e-6 * torch.eye(self.hilbert_dim, dtype=S.dtype, device=S.device)
-        evals, evecs = torch.linalg.eigh(S)
-        inv_sqrt = (evals.clamp(min=1e-7).rsqrt()).to(S.dtype)
-        S_inv_sqrt = (evecs * inv_sqrt.unsqueeze(0)) @ evecs.conj().transpose(-1, -2)
-        return torch.einsum("cri,ij->crj", F_ops, S_inv_sqrt)
+        return orthonormal_povm_kraus(F_ops)
 
     def evolve_states(self, x: torch.Tensor) -> torch.Tensor:
         """Evolve persistent coherent state ``|psi_t>`` for all ``t=1..T``, shape ``(B, T, d)``."""
@@ -234,14 +253,7 @@ class ClassicalOrthogonalSSM(nn.Module):
         return torch.linalg.matrix_exp(K)
 
     def readout_ops(self) -> torch.Tensor:
-        F_ops = self.readout_raw  # (C, r, d)
-        S = torch.einsum("cri,crj->ij", F_ops, F_ops)
-        S = 0.5 * (S + S.transpose(-1, -2))
-        S = S + 1e-6 * torch.eye(self.state_dim, dtype=S.dtype, device=S.device)
-        evals, evecs = torch.linalg.eigh(S)
-        inv_sqrt = evals.clamp(min=1e-7).rsqrt()
-        S_inv_sqrt = (evecs * inv_sqrt.unsqueeze(0)) @ evecs.transpose(-1, -2)
-        return torch.einsum("cri,ij->crj", F_ops, S_inv_sqrt)
+        return orthonormal_povm_kraus(self.readout_raw)
 
     def forward_probs(self, x: torch.Tensor) -> torch.Tensor:
         B, T = x.shape

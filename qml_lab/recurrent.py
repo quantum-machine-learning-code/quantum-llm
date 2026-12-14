@@ -94,9 +94,11 @@ class _RecurrentBase(nn.Module):
     def __init__(self, vocab_size: int, state_dim: int = 4,
                  embed_dim: int = 16, hidden: int = 32,
                  feedback: bool = True, learnable_init: bool = False,
-                 readout_dim: int | None = None):
+                 readout_dim: int | None = None,
+                 n_classes: int | None = None):
         super().__init__()
         self.vocab_size = int(vocab_size)
+        self.n_classes = int(n_classes) if n_classes is not None else self.vocab_size
         self.state_dim = int(state_dim)
         self.readout_dim = int(readout_dim) if readout_dim is not None else int(state_dim)
         self.embed_dim = int(embed_dim)
@@ -105,7 +107,7 @@ class _RecurrentBase(nn.Module):
         self.head = nn.Sequential(
             nn.Linear(self.readout_dim, hidden),
             nn.GELU(),
-            nn.Linear(hidden, self.vocab_size),
+            nn.Linear(hidden, self.n_classes),
         )
         if learnable_init:
             self.init_state = nn.Parameter(torch.zeros(1, self.state_dim))
@@ -177,12 +179,13 @@ class QuantumRecurrentLM(_RecurrentBase):
                  embed_dim: int = 16, hidden: int = 32, feedback: bool = True,
                  learnable_init: bool = False, init_std: float = 1.0,
                  detach_state: bool = False, state_feedback: str = "rz",
-                 readout_basis: str = "y"):
+                 readout_basis: str = "y", n_classes: int | None = None):
         rb = str(readout_basis).lower()
         rdim = 3 * int(n_qubits) if rb == "xyz" else int(n_qubits)
         super().__init__(vocab_size, state_dim=n_qubits, embed_dim=embed_dim,
                          hidden=hidden, feedback=feedback,
-                         learnable_init=learnable_init, readout_dim=rdim)
+                         learnable_init=learnable_init, readout_dim=rdim,
+                         n_classes=n_classes)
         self.n_qubits = int(n_qubits)
         self.n_layers = int(n_layers)
         self.detach_state = bool(detach_state)  # True = 截断 BPTT（仅截断传向下一步的状态）
@@ -231,10 +234,11 @@ class ClassicalRecurrentLM(_RecurrentBase):
 
     def __init__(self, vocab_size: int, state_dim: int = 4,
                  embed_dim: int = 16, hidden: int = 32, feedback: bool = True,
-                 learnable_init: bool = False, detach_state: bool = False):
+                 learnable_init: bool = False, detach_state: bool = False,
+                 n_classes: int | None = None):
         super().__init__(vocab_size, state_dim=state_dim, embed_dim=embed_dim,
                          hidden=hidden, feedback=feedback,
-                         learnable_init=learnable_init)
+                         learnable_init=learnable_init, n_classes=n_classes)
         self.detach_state = bool(detach_state)
         self.cell = nn.RNNCell(self.embed_dim, self.state_dim)
 

@@ -35,7 +35,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import os
 import sys
 import time
@@ -67,6 +66,7 @@ from qml_lab.arithmetic import (  # noqa: E402
     split_table,
 )
 from qml_lab.models import RichQuantumLM  # noqa: E402
+from qml_lab.stats import holm_bonferroni as _holm, paired_ci as _paired_ci  # noqa: E402
 from qml_lab.utils import set_seed  # noqa: E402
 
 DOCS = ROOT / "docs"
@@ -274,34 +274,6 @@ def _subset(x: torch.Tensor, y: torch.Tensor, n: int, seed: int = 12345):
     return x[idx], y[idx]
 
 
-def _paired_ci(a: list[float], b: list[float]) -> dict:
-    """a - b 的配对双侧 95% Student-t CI（负值表示前者更好/更低）。"""
-    from scipy import stats
-
-    d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    n = len(d)
-    mean = float(d.mean())
-    sd = float(d.std(ddof=1)) if n > 1 else 0.0
-    se = sd / math.sqrt(n) if n > 1 else 0.0
-    if n > 1 and se > 0:
-        tcrit = float(stats.t.ppf(0.975, n - 1))
-        half = tcrit * se
-        p = float(2 * stats.t.sf(abs(mean / se), n - 1))
-    else:
-        half, p = 0.0, 1.0
-    return {
-        "n": n,
-        "mean_diff": mean,
-        "std_diff": sd,
-        "ci95_low": mean - half,
-        "ci95_high": mean + half,
-        "ci95_half": half,
-        "p_value": p,
-        "significant_95": bool(mean - half > 0 or mean + half < 0),
-        "per_seed_diff": [float(v) for v in d],
-    }
-
-
 def run_one(task: tuple) -> dict:
     group, seed, cfg = task
     set_seed(seed)
@@ -420,18 +392,6 @@ def run_one(task: tuple) -> dict:
         },
         "wallclock_seconds": wall,
     }
-
-
-def _holm(pairs: dict, keys: list[str]) -> dict:
-    items = sorted(keys, key=lambda k: pairs[k]["p_value"])
-    m = len(items)
-    out = {}
-    running = 0.0
-    for i, k in enumerate(items):
-        adj = min(1.0, (m - i) * pairs[k]["p_value"])
-        running = max(running, adj)
-        out[k] = {"p_holm": float(running), "holm_significant": bool(running < 0.05)}
-    return out
 
 
 def _binom_vs_random(acc: float, n: int) -> dict:

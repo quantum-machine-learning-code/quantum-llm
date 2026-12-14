@@ -12,7 +12,6 @@ import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import hashlib
-import math
 import os
 import sys
 from pathlib import Path
@@ -21,7 +20,6 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
-from scipy import stats
 import torch
 
 from qml_lab.data import (
@@ -31,6 +29,7 @@ from qml_lab.data import (
     load_corpus_split,
 )
 from qml_lab.models import RichQuantumLM
+from qml_lab.stats import paired_ci as _paired_ci
 from qml_lab.train import greedy_sample, train_lm
 from qml_lab.utils import (
     count_parameters,
@@ -470,40 +469,6 @@ def _run_single_task(task: dict[str, Any]) -> dict[str, Any]:
             "val_loss_curve": hist.get("val_loss_curve", []),
             "val_perplexity_curve": hist.get("val_perplexity_curve", []),
         },
-    }
-
-
-def _paired_ci(
-    vals_a: list[float], vals_b: list[float]
-) -> dict[str, Any]:
-    """计算配对差值 A - B 的均值、样本标准差与双侧 95% Student-t 置信区间。"""
-    diffs = [float(a - b) for a, b in zip(vals_a, vals_b)]
-    n = len(diffs)
-    mean = float(np.mean(diffs))
-    if n < 2:
-        return {
-            "per_seed_diff": diffs,
-            "mean_diff": mean,
-            "std_diff": 0.0,
-            "ci95_half": 0.0,
-            "ci95_low": mean,
-            "ci95_high": mean,
-            "significant_95": False,
-        }
-    std = float(np.std(diffs, ddof=1))
-    se = std / math.sqrt(n)
-    t_crit = float(stats.t.ppf(0.975, df=n - 1))
-    half = t_crit * se
-    low, high = mean - half, mean + half
-    sig = bool(low > 0.0 or high < 0.0)
-    return {
-        "per_seed_diff": [round(d, 6) for d in diffs],
-        "mean_diff": mean,
-        "std_diff": std,
-        "ci95_half": half,
-        "ci95_low": low,
-        "ci95_high": high,
-        "significant_95": sig,
     }
 
 

@@ -38,7 +38,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 
-from .quantum_ssm import _pauli_1_and_2_body_basis
+from .quantum_ssm import _pauli_1_and_2_body_basis, orthonormal_povm_kraus
 
 __all__ = [
     "ClassicalDotAttention",
@@ -482,15 +482,8 @@ class QuantumQuixerAttention(nn.Module):
 
     def povm_kraus(self) -> torch.Tensor:
         """Return complete POVM Kraus operators ``E`` of shape ``(C, r, d_H)`` with ``sum E†E = I``."""
-        F_ops = torch.complex(self.povm_real.to(torch.float64), self.povm_imag.to(torch.float64))
-        S = torch.einsum("cri,crj->ij", F_ops.conj(), F_ops)
-        S = 0.5 * (S + S.conj().transpose(-1, -2))
-        S = S + 1e-10 * torch.eye(self.hilbert_dim, dtype=S.dtype, device=S.device)
-        evals, evecs = torch.linalg.eigh(S)
-        inv_sqrt = evals.real.clamp(min=1e-12).rsqrt()
-        S_inv_sqrt = (evecs * inv_sqrt.unsqueeze(0)) @ evecs.conj().transpose(-1, -2)
-        E64 = torch.einsum("cri,ij->crj", F_ops, S_inv_sqrt)
-        return E64.to(self.pauli_basis.dtype)
+        F_ops = torch.complex(self.povm_real, self.povm_imag)
+        return orthonormal_povm_kraus(F_ops).to(self.pauli_basis.dtype)
 
     def povm_effects(self) -> torch.Tensor:
         """Return complete PSD POVM effects ``M_c`` of shape ``(C, d_H, d_H)`` with ``sum_c M_c = I``."""
@@ -530,7 +523,6 @@ class QuantumQuixerAttention(nn.Module):
         E = self.povm_kraus()  # (C, r, d_H)
         proj = torch.einsum("cri,bi->bcr", E, psi_norm)
         probs = proj.abs().pow(2).sum(dim=-1).clamp(min=1e-12)
-        probs = probs / probs.sum(dim=-1, keepdim=True)
         return torch.log(probs), probs, p_succ
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -631,7 +623,14 @@ class QuantumQuixerAttention(nn.Module):
 # Exact Parameter Decomposition Helper
 # --------------------------------------------------------------------------- #
 def attention_parameter_breakdown(model: nn.Module) -> dict[str, Any]:
-    """Return exact quantum vs classical parameter decomposition for all attention models."""
+    """Return exact parameter decomposition for all attention models.
+
+    Caveat for ``QuantumQuixerAttention``: ``quantum_params`` counts all trainable parameters
+    owned by the zero-MLP / zero-Softmax quantum circuit module (token-to-Hamiltonian lookup
+    coefficients ``theta``, query-independent ``prepare_logits``, QSVT phase angles, and POVM
+    Kraus parameters). The classical lookup tables driving token gates are separated explicitly
+    in ``components`` so hardware-native gate parameters are never conflated with table size.
+    """
     components: dict[str, int] = {}
     quantum_params = 0
     classical_params = 0

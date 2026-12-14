@@ -32,10 +32,9 @@ CI 跨 0），**泛化间隙显著更大**（Δ=+0.2044，Bonferroni 后仍显�
 
 资源提示
 --------
-每个 worker 是独立的 torch + PennyLane 进程（约 300–600 MB 常驻）。本机 31 GB
-物理内存中 WSL ``vmmemWSL`` 常驻约 13 GB，因此默认只开 8 个 worker；本次正式运行
-曾显式用 ``--workers 16`` 抢时间，峰值接近内存上限，不作为复现推荐值。
-内存受限时用 ``--workers 4``，只影响墙钟时间，不改变任何数值结果。
+每个 worker 是独立的 torch + PennyLane 进程（约 300–600 MB 常驻）。
+CPU 复现建议设置 ``OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`` 且 ``--workers <= 4``，
+只影响墙钟时间，不改变任何数值结果。
 
 用法：
     python experiments/robustness_check.py --quick
@@ -61,12 +60,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from scipy import stats
 
 from experiments.diagnose_llm import (  # noqa: E402
     _build_model_from_spec,
     _group_specs,
-    _paired_ci,
     _tensor_sha256,
 )
 from qml_lab.data import (  # noqa: E402
@@ -77,6 +74,7 @@ from qml_lab.data import (  # noqa: E402
     load_split,
 )
 from qml_lab.corpus_independent import word_bigram_novelty  # noqa: E402
+from qml_lab.stats import holm_reject as _holm, paired_ci as _paired_ci  # noqa: E402
 from qml_lab.train import train_lm  # noqa: E402
 from qml_lab.utils import count_parameters, ensure_dir  # noqa: E402
 
@@ -159,26 +157,6 @@ def _run_task(task: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _p_value(p: dict[str, Any]) -> float:
-    n = len(p["per_seed_diff"])
-    if n < 2 or p["std_diff"] <= 0:
-        return 1.0
-    t = abs(p["mean_diff"]) / (p["std_diff"] / math.sqrt(n))
-    return float(2 * stats.t.sf(t, df=n - 1))
-
-
-def _holm(pvals: dict[str, float], alpha: float = 0.05) -> dict[str, bool]:
-    """Holm step-down：p 升序，一旦 p_i > alpha/(m-i) 则其后全部不拒绝。"""
-    order = sorted(pvals.items(), key=lambda kv: kv[1])
-    m = len(order)
-    out: dict[str, bool] = {}
-    still_reject = True
-    for i, (name, p) in enumerate(order):
-        still_reject = still_reject and (p <= alpha / (m - i))
-        out[name] = bool(still_reject)
-    return out
-
-
 def _analyse_stage(stage: str, raw: dict[str, list[dict[str, Any]]],
                    seeds: list[int]) -> dict[str, Any]:
     """把逐 seed 曲线对齐成逐检查点的配对检验。"""
@@ -221,8 +199,6 @@ def _analyse_stage(stage: str, raw: dict[str, list[dict[str, Any]]],
             "val": _paired_ci(qva, cva),
             "gap": _paired_ci(qgap, cgap),
         }
-        for p in pairs.values():
-            p["p_value"] = _p_value(p)
         out["points"][str(step)] = {
             "step": step,
             "q_train_mean": round(float(np.mean(qtr)), 5),

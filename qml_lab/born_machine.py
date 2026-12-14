@@ -110,7 +110,7 @@ class QuantumMPSBornMachine(nn.Module):
             envs.append(R)
 
         envs.reverse()  # envs[t] = R_t for t = 0..T
-        # Z_T = (left^dagger R_0 left) * prod_k tr_k  (note left is row vector: l^T A[x1]... => l^T R_0 l*)
+        # Z_T = (left^T R_0 left*) * prod_k tr_k
         # Because <x|psi> = l^T A[x1]...A[xT] r, |<x|psi>|^2 = sum l_i A[x1]_{i,a} ... l*_j A*[x1]_{j,b}
         quad = torch.einsum("i,ij,j->", left, envs[0], left.conj()).real.clamp(min=1e-12)
         log_z = torch.log(quad) + torch.stack(log_scales).sum()
@@ -299,9 +299,12 @@ def generate_periodic_interference_dataset(
     """Quantum-native periodic interference sequence distribution P*(x) ∝ cos^2(pi/M * sum x_t).
 
     Exact destructive interference sets P*(x) = 0 whenever sum(x) == M/2 (mod M).
-    By the Perron-Frobenius theorem, a bond_dim=2 signed Quantum MPS represents this
-    process EXACTLY for all lengths T (via SO(2) rotation R(pi/M)), whereas a bond_dim=2
-    strictly non-negative MPS cannot sustain period-M >= 3 oscillation.
+    A bond_dim=2 complex/signed Quantum MPS represents this process EXACTLY for all lengths T
+    (via diagonal phase gates diag(e^{i*pi/M}, e^{-i*pi/M}) or SO(2) rotation R(pi/M)).
+    Under Perron-Frobenius irreducibility/imprimitivity premises, any non-negative matrix of
+    dimension chi < M has directed cycle lengths <= chi < M and therefore cannot sustain
+    exact period-M destructive zeros across arbitrary T (for M=4, chi <= 3 fails, whereas a
+    larger non-negative cyclic shift MPS of dimension chi = 4 does represent Periodic-4).
 
     When ``train_lens`` has multiple lengths (e.g. ``(7, 8)``), the global phase gauge on
     symbol ``0`` is broken so any translation-invariant model can generalize cleanly to

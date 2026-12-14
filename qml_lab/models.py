@@ -22,10 +22,16 @@ __all__ = [
 
 
 class ClassicalTrigBilinearLayer(nn.Module):
-    """公平的经典函数类替身：显式构造 1-body/2-body 三角乘积特征，匹配单次 RY 角度编码 PQC。
+    """公平的 1-/2-body 三角截断经典替身：显式构造 1-body/2-body 三角乘积特征（32 维截断基）。
+
+    注意：4 比特单层 RY 角度编码接 4-CNOT 环纠缠与两体 Pauli 读出，在海森堡图像下可生成
+    权重最高为 4 的 Pauli 算符（如 ``U_ring^† (Y0 Y2) U_ring = +1 * Y0 X1 X2 Y3``），
+    理论傅里叶空间维数最高为 ``3^4 = 81``（含常数项及 3-/4-body 乘积项）。本层仅保留
+    1-/2-body 截断基（``2Q + 4*Q*(Q-1)/2 = 32`` 维，不含常数与 3-/4-body 项），作为
+    精确等 12 参数的经典截断对照。
 
     对 ``Q`` 维瓶颈输入 ``h`` 计算 ``u = in_scale * h + in_shift``，展开为全部
-    ``2Q + 4*Q*(Q-1)/2`` 个度-1 三角单项式
+    ``2Q + 4*Q*(Q-1)/2`` 个 1-/2-body 三角单项式
     ``[cos u_i, sin u_i, cos u_i cos u_j, sin u_i sin u_j, cos u_i sin u_j, sin u_i cos u_j]``，
     再通过固定正交投影（或可学习线性投影）输出 ``out_features`` 维特征。
 

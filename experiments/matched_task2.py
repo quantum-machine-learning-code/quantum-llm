@@ -28,7 +28,6 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import sys
@@ -40,7 +39,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import numpy as np
-from scipy import stats
 import torch
 
 from qml_lab.data import (
@@ -52,6 +50,7 @@ from qml_lab.data import (
 )
 from qml_lab.models import RichQuantumLM, parameter_breakdown
 from qml_lab.quantum import count_qwc_groups, n_readout
+from qml_lab.stats import holm_bonferroni as _holm, paired_ci as _paired_ci
 from qml_lab.train import train_lm
 from qml_lab.utils import set_seed
 
@@ -203,41 +202,6 @@ def _run_task(task: dict[str, Any]) -> dict[str, Any]:
         "generalization_gap": float(hist["val_loss"] - hist["eval_loss"]),
         "total_seconds": float(hist["total_seconds"]),
     }
-
-
-def _paired_ci(a: list[float], b: list[float]) -> dict[str, Any]:
-    d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    n = len(d)
-    mean = float(d.mean())
-    sd = float(d.std(ddof=1)) if n > 1 else 0.0
-    se = sd / math.sqrt(n) if n > 1 else 0.0
-    if n > 1 and se > 0:
-        tcrit = float(stats.t.ppf(0.975, df=n - 1))
-        half = tcrit * se
-        pval = float(2 * stats.t.sf(abs(mean / se), df=n - 1))
-    else:
-        half, pval = 0.0, 1.0
-    return {
-        "n": n,
-        "mean_diff": mean,
-        "std_diff": sd,
-        "ci95_low": mean - half,
-        "ci95_high": mean + half,
-        "p_value": pval,
-        "significant_95_uncorrected": bool(mean - half > 0 or mean + half < 0),
-        "per_seed_diff": [round(float(x), 6) for x in d],
-    }
-
-
-def _holm(tests: dict[str, dict[str, Any]], keys: list[str]) -> None:
-    order = sorted(keys, key=lambda k: tests[k]["p_value"])
-    m = len(order)
-    running = 0.0
-    for i, k in enumerate(order):
-        adj = min(1.0, (m - i) * tests[k]["p_value"])
-        running = max(running, adj)
-        tests[k]["p_holm"] = float(running)
-        tests[k]["holm_significant"] = bool(running < 0.05)
 
 
 def main() -> int:
