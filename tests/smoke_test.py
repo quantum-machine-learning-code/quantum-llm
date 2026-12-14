@@ -990,6 +990,21 @@ test_quick_cli = check_quick_cli
 
 
 def main() -> None:
+    from tests.test_math_invariants import (
+        test_cnot_ring_pauli_pullback_weight4,
+        test_exact_sign_flip_floor_n5_never_zero,
+        test_mps_complex_conjugate_counterexample,
+        test_povm_completeness_qr_machine_precision,
+        test_s3_l1_no_dead_embedding_params,
+        test_zero_host_paths_in_tracked_files,
+    )
+
+    test_cnot_ring_pauli_pullback_weight4()
+    test_mps_complex_conjugate_counterexample()
+    test_povm_completeness_qr_machine_precision()
+    test_exact_sign_flip_floor_n5_never_zero()
+    test_s3_l1_no_dead_embedding_params()
+    test_zero_host_paths_in_tracked_files()
     check_data_and_entropy()
     check_independent_corpus()
     check_synthetic_corpus()

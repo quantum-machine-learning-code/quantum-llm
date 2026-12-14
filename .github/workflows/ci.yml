@@ -43,4 +43,4 @@ jobs:
         run: ruff check .
 
       - name: Run offline contract and smoke tests
-        run: pytest -v tests/smoke_test.py
+        run: pytest -v
