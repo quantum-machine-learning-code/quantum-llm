@@ -1,11 +1,11 @@
 # 架构改造方案：让量子部分真正参与自回归
 
-> 历史设计提案（2026-11-16 提出）。**当前状态：核心里程碑均已落地并验收**——
-> L1 Bloch 球死通道修复见 [`docs/reports/02_l1_bloch_channel_probe_report.md`](reports/02_l1_bloch_channel_probe_report.md)，
+> Status: active | Authority: mixed (Part I user-approved; Part II ai-derived)
+> 架构设计背景（2026-11-16 提出；核心里程碑均已落地验收）：
+> L1 Bloch 球通道诊断见 [`docs/reports/02_l1_bloch_channel_probe_report.md`](reports/02_l1_bloch_channel_probe_report.md)，
 > L2 幺正 SSM（`qml_lab/quantum_ssm.py`）与 MPS 玻恩机（`qml_lab/born_machine.py`）见
 > [`docs/reports/03_regime3_born_and_unitary_ssm_report.md`](reports/03_regime3_born_and_unitary_ssm_report.md)，
 > 量子自注意力基准见 [`docs/reports/04_quantum_attention_benchmark_report.md`](reports/04_quantum_attention_benchmark_report.md)。
-> 本文件作为架构演进设计背景保留。
 
 ---
 

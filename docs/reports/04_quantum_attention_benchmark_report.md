@@ -1,10 +1,12 @@
 # 正式实验报告 04：量子自注意力三范式受控基准 — SWAP-Test、LCU+QSVT Quixer 与经典注意力
 
+> Status: active | Authority: user-approved
+
 - **Report ID**: `QLLM-EXP-2026-04`
 - **Date**: `2026-11-21`
 - **Scripts**: `experiments/benchmark_quantum_attention.py`, `qml_lab/quantum_attention.py`
 - **Archive JSON**: `docs/quantum_attention_metrics.json`
-- **Status**: `Verified (5 seeds, Holm-Bonferroni corrected, PennyLane CSWAP & LCU+QSVT verified)`
+- **Verification**: `Verified (5 seeds, Holm-Bonferroni corrected, PennyLane CSWAP & LCU+QSVT verified)`
 
 ---
 

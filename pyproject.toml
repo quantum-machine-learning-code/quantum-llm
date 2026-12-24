@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "quantum-llm"
 version = "0.2.0"
-description = "Controlled methodological benchmarks of variational quantum circuit layers on modulo-112 addition and toy character-level language modeling."
+description = "Controlled CPU statevector and tensor-network benchmarks separating Regime II (matched L0 VQC, L1 recurrent, SWAP-Test hybrids) from Regime III (MPS Born Machines, L2 Unitary SSM, and coherent LCU+QSVT Quixer Attention)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

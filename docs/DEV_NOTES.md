@@ -1,6 +1,8 @@
 # 开发备注（quantum-llm）
 
-主 `README.md` 与 `docs/REVIEW.md` 面向仓库读者；本文件记录开发与复现环境细节。路径用占位符表示，不含凭证。
+> Status: active | Authority: ai-derived
+
+主 `README.md` 与 `docs/README.md` 面向仓库读者；本文件记录开发与复现环境细节。路径用占位符表示，不含凭证。
 
 ## 已验证的环境组合
 

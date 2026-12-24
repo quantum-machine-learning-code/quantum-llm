@@ -1,10 +1,12 @@
 # 正式实验报告 01：Regime II 经典主干嵌入 L0 VQC 的混杂清算与等参三角替身基准
 
+> Status: active | Authority: user-approved
+
 - **Report ID**: `QLLM-EXP-2026-01`
 - **Date**: `2026-11-21`
 - **Scripts**: `experiments/matched_task2.py`, `experiments/train_addition.py --matched`, `experiments/embedding_ablation.py`, `experiments/grokking_no_prior.py`
 - **Archive JSONs**: `docs/matched_task2_metrics.json`, `docs/matched_v4_metrics.json`, `docs/embedding_ablation_metrics.json`, `docs/grokking_no_prior.json`
-- **Status**: `Verified (5 seeds, Holm-Bonferroni corrected)`
+- **Verification**: `Verified (5 seeds, Holm-Bonferroni corrected)`
 
 ---
 

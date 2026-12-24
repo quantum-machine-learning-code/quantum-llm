@@ -1,5 +1,8 @@
 # 实验方法学审查与瓶颈诊断报告 / Methodology Review & Bottleneck Diagnosis
 
+> Status: active (archival audit log) | Authority: ai-derived
+> 归档审查日志（2026-11-07 起按时间线追加记录）。规范最终结论请以 [`docs/reports/`](reports/) 四篇独立 IMRaD 报告为准。
+
 > 2026-11-07。本文对 `quantum-llm` 初版提交（`51e3ad4`）做系统性方法学审查，定位出 **3 项 P0 级（颠覆实验有效性 / 伪自回归）** 与 **2 项 P1 级（数据边界 bug / 读出秩瓶颈）** 问题，并通过 `experiments/diagnose_llm.py`（11 组架构 × 5 随机种子 `[0, 1, 2, 3, 4]` × 300 步，共 55 次受控实验）给出完整的信息论下界证明、配对双侧 95% Student-$t$ 置信区间与留出验证集（Held-out Validation）泛化评测。全部原始数据归档于 [`docs/llm_diagnosis_metrics.json`](llm_diagnosis_metrics.json)，诊断总览图见 [`docs/figures/lm_diagnosis.png`](figures/lm_diagnosis.png)。
 
 ---

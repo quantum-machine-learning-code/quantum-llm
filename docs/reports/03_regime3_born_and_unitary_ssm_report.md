@@ -1,10 +1,12 @@
 # 正式实验报告 03：Regime III 量子原生序列建模 — 自回归 MPS 玻恩机与 L2 幺正状态空间模型
 
+> Status: active | Authority: user-approved
+
 - **Report ID**: `QLLM-EXP-2026-03`
 - **Date**: `2026-11-21`
 - **Scripts**: `experiments/benchmark_quantum_native_seq.py`, `qml_lab/born_machine.py`, `qml_lab/quantum_ssm.py`
 - **Archive JSON**: `docs/quantum_native_seq_metrics.json`
-- **Status**: `Verified (5 seeds, Holm-Bonferroni corrected, PennyLane statevector verified)`
+- **Verification**: `Verified (5 seeds, Holm-Bonferroni corrected, PennyLane statevector verified)`
 
 ---
 
@@ -90,7 +92,7 @@ $$H(x_t) = \sum_{k=1}^{36} \theta_{x_t, k} P_k, \qquad U(x_t) = e^{-i H(x_t)} \i
 | `l1_quantum_fixed_rzy` | 278* | `0.390 ± 0.126` | `0.331 ± 0.070` | `0.291 ± 0.059` | `L2 − L1 = +0.709` `[+0.6363,+0.7817]` (**`3.32e-5` ✓**) | `0.750 ± 0.306` / `0.550 ± 0.326` |
 | `l0_causal_conv` | 334 | `0.180 ± 0.018` | `0.176 ± 0.016` | `0.156 ± 0.018` | `L2 − L0 = +0.844` `[+0.8214,+0.8666]` (**`2.06e-7` ✓**) | `0.250 ± 0.000` / `0.250 ± 0.000` |
 
-*注：① 归档 JSON 中 $S_3$ 的 L1 臂历史运行传入了 `vocab_size=6`（含 24 个未用 embedding 死参数，计 278p）；代码现已升级为 `vocab_size=3, n_classes=6`（254p，消除死参数）。② 在 $n=5$ 小样本下，表内 Student-$t$ 极小 $p$ 值依赖正态前提；对应无参数精确符号翻转置换检验双侧离散下界为 $p_{\text{perm,2s}} \ge 1/16 = 0.0625$（单侧 $1/32 = 0.03125$），对延迟回忆 `L2 − L0 = +0.750`（5/5 退化零方差分离）统一由 `qml_lab/stats.py` 报告精确置换下界而非硬编码 `p = 0.0`。*
+*注：① 归档 JSON 中 $S_3$ 的 L1 臂配置为 `vocab_size=6`（总计 278p，其中 24 个输入嵌入参数对应未出现词元）；`QuantumRecurrentLM` 同时支持独立指定 `vocab_size=3, n_classes=6`（254p，无冗余嵌入行）。② 在 $n=5$ 小样本下，表内 Student-$t$ 极小 $p$ 值依赖正态前提；对应无参数精确符号翻转置换检验双侧离散下界为 $p_{\text{perm,2s}} \ge 1/16 = 0.0625$（单侧 $1/32 = 0.03125$），对延迟回忆 `L2 − L0 = +0.750`（5/5 退化零方差分离）统一由 `qml_lab/stats.py` 报告精确置换下界而非硬编码 `p = 0.0`。*
 
 ![Regime III Quantum-Native Sequence Benchmarks Summary](../figures/quantum_native_seq_summary.png)
 

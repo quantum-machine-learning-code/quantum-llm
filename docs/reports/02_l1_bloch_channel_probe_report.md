@@ -1,10 +1,12 @@
 # 正式实验报告 02：L1 测量反馈量子循环的 Bloch 球状态通道解析诊断与修复验证
 
+> Status: active | Authority: user-approved
+
 - **Report ID**: `QLLM-EXP-2026-02`
 - **Date**: `2026-11-21`
 - **Scripts**: `experiments/state_channel_probe.py`, `experiments/benchmark_quantum_native_seq.py` (Track 2B)
 - **Archive JSONs**: `docs/state_channel_probe.json`, `docs/quantum_native_seq_metrics.json`
-- **Status**: `Verified (Analytic + 5-seed training validation)`
+- **Verification**: `Verified (Analytic + 5-seed training validation)`
 
 ---
 

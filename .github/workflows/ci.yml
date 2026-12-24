@@ -42,5 +42,8 @@ jobs:
       - name: Lint with ruff
         run: ruff check .
 
+      - name: Verify documentation architecture
+        run: python scripts/check_docs_architecture.py
+
       - name: Run offline contract and smoke tests
         run: pytest -v

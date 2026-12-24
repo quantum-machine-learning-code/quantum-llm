@@ -18,7 +18,15 @@ from qml_lab.born_machine import QuantumMPSBornMachine
 from qml_lab.quantum_attention import QuantumQuixerAttention
 from qml_lab.quantum_ssm import ClassicalOrthogonalSSM, QuantumUnitarySSM, orthonormal_povm_kraus
 from qml_lab.recurrent import QuantumRecurrentLM
-from qml_lab.stats import exact_sign_flip_test, holm_bonferroni, paired_ci
+from qml_lab.stats import (
+    exact_sign_flip_test,
+    holm_bonferroni,
+    holm_reject,
+    mean_std,
+    paired_ci,
+    paired_test_pt,
+    summary_stats,
+)
 from qml_lab.utils import count_parameters, set_seed
 
 
@@ -182,10 +190,22 @@ def test_exact_sign_flip_floor_n5_never_zero() -> None:
         "deg": res,
         "tie": paired_ci(a, a),
     }
-    holm_bonferroni(tests, ["deg", "tie"])
+    out = holm_bonferroni(tests, ["deg", "tie"])
+    assert out is tests
     assert tests["deg"]["p_holm"] >= 0.0625
     assert tests["deg"]["p_holm"] > 0.0
     assert tests["tie"]["p_value"] == 1.0
+
+    # Verify cross-repo aligned paired_test_pt, summary_stats, mean_std, and holm_reject APIs
+    pt = paired_test_pt(a, b)
+    assert pt["n"] == 5 and pt["mean_pt"] == 75.0
+    assert pt["degenerate_zero_variance"] is True
+    assert abs(pt["p_value"] - 0.0625) < 1e-6
+    st = summary_stats(a, digits=4)
+    assert st["mean"] == 1.0 and st["n"] == 5 and "min" in st
+    ms = mean_std(a)
+    assert ms["mean"] == 1.0 and ms["std"] == 0.0
+    assert holm_reject({"a": 0.01, "b": 0.2}) == {"a": True, "b": False}
 
 
 def test_s3_l1_no_dead_embedding_params() -> None:
